@@ -1,7 +1,7 @@
 import { mkdirSync , rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-const USERS_STORAGE_PATH = '/mnt/ffc/users';
+const USERS_STORAGE_PATH = '/mnt/cdn/FFC/users';
 
 const sanitizeFolderName = (username: string): string => {
   return username.trim().replace(/[<>:"/\\|?*]/g, '_');

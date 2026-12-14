@@ -1,9 +1,9 @@
 import Database from 'better-sqlite3';
 import fs from 'fs';
 
-const dbPath = '/mnt/ffc/database/ffc.db';
+const dbPath = '/mnt/cdn/FFC/database/ffc.db';
 
-fs.mkdirSync('/mnt/ffc/database', { recursive: true });
+fs.mkdirSync('/mnt/cdn/FFC/database', { recursive: true });
 
 const db = new Database(dbPath);
 
