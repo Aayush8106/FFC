@@ -1,21 +1,6 @@
 import './css/UserProfile.css';
 import { LogOut , HardDrive , Image , Video , Upload , FolderOpen , X} from 'lucide-react';
-
-function formatBytes(bytes){
-
-    if(!bytes){
-        return '0 MB';
-    }
-    const kilobytes = bytes / 1024;     
-    const megabytes = kilobytes / 1024;     
-    
-    if(megabytes>=1024){
-        const gigabytes = megabytes / 1024;
-        return `${gigabytes.toFixed(2)} GB`;    
-    }
-
-    return `${megabytes.toFixed(1)} MB`;
-}
+import { formatBytes } from '../../utils/formatBytes.js';
 
 function formatCreatedDate(createdAt) {
   if (!createdAt) return 'Not available';

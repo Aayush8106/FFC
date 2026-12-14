@@ -1,11 +1,13 @@
 import { Router } from 'express';
-import type { Router as ExpressRouter } from 'express';
-import { createFolderController , listFoldersController } from '../controllers/folder.controller.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
+import { createFolderController, deleteFolderController, getFolderPropertiesController, listFoldersController, renameFolderController } from '../controllers/folder.controller.js';
 
-const router: ExpressRouter = Router();
+const router = Router();
 
-router.post('/', requireAuth, createFolderController);
 router.get('/', requireAuth, listFoldersController);
+router.post('/', requireAuth, createFolderController);
+router.patch('/:folderId', requireAuth, renameFolderController);
+router.delete('/:folderId', requireAuth, deleteFolderController);
+router.get('/:folderId/properties', requireAuth, getFolderPropertiesController);
 
 export default router;

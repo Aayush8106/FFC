@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, FolderPlus, Upload } from 'lucide-react';
 import { myMediaData } from '../../data/loggedIn/myMediaData.js';
+import ConfirmationModal from '../../template/ConfirmationModal.jsx';
+import FolderNameModal from '../../template/FolderNameModal.jsx';
 import AddFolderModal from './AddFolderModal.jsx';
 import FolderTile from './FolderTile.jsx';
+import FolderPropertiesModal from "./FolderPropertiesModal.jsx";
 import './css/MyMedia.css';
 
 const actionIcons = {
@@ -13,15 +16,22 @@ const actionIcons = {
 function MyMedia() {
   const [activeFilter, setActiveFilter] = useState('Media');
   const [isAddFolderOpen, setIsAddFolderOpen] = useState(false);
+  const [folderToRename, setFolderToRename] = useState(null);
+  const [folderToDelete, setFolderToDelete] = useState(null);
+  const [deleteWarning, setDeleteWarning] = useState('');
   const [folderPath, setFolderPath] = useState([]);
   const [folderResult, setFolderResult] = useState(null);
   const [refreshCount, setRefreshCount] = useState(0);
+  const [folderForProperties, setFolderForProperties] = useState(null);
 
   const actions = myMediaData.actionsBySection[activeFilter] ?? [];
   const parentFolderId = folderPath.at(-1)?.id ?? null;
   const isRoot = parentFolderId === null;
   const requestKey = JSON.stringify([parentFolderId, refreshCount]);
   const currentResult = folderResult?.key === requestKey ? folderResult : null;
+  const usage = currentResult?.usage;
+  const folderLimitReached = usage && usage.count >= usage.limit;
+  const nestingLimitReached = usage && usage.level >= usage.maxLevel;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -39,7 +49,17 @@ function MyMedia() {
         }
 
         if (!controller.signal.aborted) {
-          setFolderResult({ key: requestKey, folders: data.folders, error: '' });
+          setFolderResult({
+            key: requestKey,
+            folders: data.folders,
+            error: '',
+            usage: {
+              count: data.folderCount,
+              limit: data.folderLimit,
+              level: data.currentLevel,
+              maxLevel: data.maxLevel,
+            },
+          });
         }
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -67,13 +87,80 @@ function MyMedia() {
     setRefreshCount((count) => count + 1);
   }
 
+  function handleFolderAction(action, folder) {
+    if (action === 'rename') {
+      setFolderToRename(folder);
+      return;
+    }
+
+    if (action === 'delete') {
+      setFolderToDelete(folder);
+      return;
+    }
+
+    if (action === 'properties') {
+      setFolderForProperties(folder);
+    }
+  }
+
+  async function handleRenameFolder(name) {
+    const response = await fetch(`/api/folders/${encodeURIComponent(folderToRename.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok || !data?.folder) {
+      throw new Error(data?.message || 'Could not rename folder.');
+    }
+
+    refreshFolders();
+  }
+
+  async function handleDeleteFolder() {
+    const response = await fetch(`/api/folders/${encodeURIComponent(folderToDelete.id)}`, {
+      method: 'DELETE',
+    });
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok || !data?.message) {
+      throw new Error(data?.message || 'Could not delete folder.');
+    }
+
+    setDeleteWarning(data.warning ?? '');
+    refreshFolders();
+  }
+
   return (
     <main className="my-media-page">
-      <section className="my-media-header">
+      <section className="my-media-header d-flex flex-wrap align-items-center justify-content-between gap-3">
         <div>
           <h1>{myMediaData.hero.title}</h1>
           <p>{myMediaData.hero.description}</p>
         </div>
+
+        {usage && (
+          <div className="d-flex gap-2">
+            <div className="order-2 order-lg-1 border rounded bg-white px-3 py-2">
+              <div className="small text-muted">Folder Level</div>
+              <strong>Level {usage.level} / {usage.maxLevel}</strong>
+              <div className="progress mt-2" role="progressbar" aria-label="Folder level" aria-valuenow={Math.min(usage.level, usage.maxLevel)} aria-valuemin={0} aria-valuemax={usage.maxLevel} style={{ height: 6 }}>
+                <div className="progress-bar bg-danger" style={{ width: `${Math.min(usage.level / usage.maxLevel, 1) * 100}%` }} />
+              </div>
+            </div>
+
+            <div className="order-1 order-lg-2 border rounded bg-white px-3 py-2">
+              <div className="small text-muted">Folder Usage</div>
+              <strong>{usage.count} / {usage.limit} folders</strong>
+              <div className="progress mt-2" role="progressbar" aria-label="Folder usage" aria-valuenow={Math.min(usage.count, usage.limit)} aria-valuemin={0} aria-valuemax={usage.limit} style={{ height: 6 }}>
+                <div className="progress-bar bg-danger" style={{ width: `${Math.min(usage.count / usage.limit, 1) * 100}%` }} />
+              </div>
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="media-filters">
@@ -117,9 +204,10 @@ function MyMedia() {
             {actions.map((action) => {
               const Icon = actionIcons[action.id];
               const buttonStyle = action.id === 'upload-media' ? 'btn-danger' : 'btn-outline-danger';
+              const isAddFolder = action.id === 'add-folder';
 
               return (
-                <button key={action.id} type="button" className={`btn ${buttonStyle} d-inline-flex align-items-center gap-2`} onClick={action.id === 'add-folder' ? () => setIsAddFolderOpen(true) : undefined}>
+                <button key={action.id} type="button" className={`btn ${buttonStyle} d-inline-flex align-items-center gap-2`} disabled={isAddFolder && Boolean(folderLimitReached || nestingLimitReached)} onClick={isAddFolder ? () => setIsAddFolderOpen(true) : undefined}>
                   {Icon && <Icon size={18} aria-hidden="true" />}
                   {action.label}
                 </button>
@@ -128,7 +216,19 @@ function MyMedia() {
           </div>
         </div>
 
-        <div className="media-grid">
+        {deleteWarning && (
+          <p className="small text-danger px-3 pt-2 mb-0" role="alert">
+            {deleteWarning}
+          </p>
+        )}
+
+        {folderLimitReached && !nestingLimitReached && (
+          <p className="small text-muted px-3 pt-2 mb-0" role="status">
+            Folder limit reached
+          </p>
+        )}
+
+        <div className={`media-grid${currentResult?.folders.length > 0 ? ' media-grid--scroll' : ''}`}>
           {!currentResult && <p className="media-empty" role="status">Loading folders…</p>}
 
           {currentResult?.error && (
@@ -136,17 +236,31 @@ function MyMedia() {
           )}
 
           {currentResult && !currentResult.error && currentResult.folders.length === 0 && (
-            <p className="media-empty">No files or folders yet.</p>
+            <p className="media-empty">
+              {nestingLimitReached ? 'Maximum nesting reached' : 'No files or folders yet.'}
+            </p>
           )}
 
           {currentResult?.folders.map((folder) => (
-            <FolderTile key={folder.id} folder={folder} onOpen={openFolder} onAction={(action, selectedFolder) => console.log(action, selectedFolder.id)} />
+            <FolderTile key={folder.id} folder={folder} onOpen={openFolder} onAction={handleFolderAction} />
           ))}
         </div>
       </section>
 
       {isAddFolderOpen && (
         <AddFolderModal parentFolderId={parentFolderId} onClose={closeAddFolder} onCreated={refreshFolders} />
+      )}
+
+      {folderToRename && (
+        <FolderNameModal title="Rename Folder" submitLabel="Rename" pendingLabel="Renaming…" initialName={folderToRename.name} onSubmit={handleRenameFolder} onClose={() => setFolderToRename(null)} />
+      )}
+
+      {folderToDelete && (
+        <ConfirmationModal message={`Do you want to delete "${folderToDelete.name}" and everything inside it?`} onConfirm={handleDeleteFolder} onClose={() => setFolderToDelete(null)} />
+      )}
+
+      {folderForProperties && (
+        <FolderPropertiesModal key={folderForProperties.id} folderId={folderForProperties.id} onClose={() => setFolderForProperties(null)} />
       )}
     </main>
   );

@@ -13,6 +13,26 @@ type FolderRecord = {
   name: string;
 };
 
+type FolderPropertiesRecord = FolderRecord & {
+  createdAt: number;
+  subfolderCount: number;
+};
+
+const FOLDER_TREE_QUERY = `
+  WITH RECURSIVE folder_tree(id) AS (
+    SELECT id
+    FROM folders
+    WHERE id = @folderId AND user_id = @userId
+
+    UNION
+
+    SELECT child.id
+    FROM folders AS child
+    JOIN folder_tree AS parent ON child.parent_folder_id = parent.id
+    WHERE child.user_id = @userId
+  )
+`;
+
 export const createFolder = (folder: CreateFolderInput): void => {
   db.prepare(`
     INSERT INTO folders (id, user_id, parent_folder_id, name)
@@ -35,4 +55,44 @@ export const listFolders = (userId: string, parentFolderId: string | null): Fold
     WHERE user_id = ? AND parent_folder_id IS ?
     ORDER BY name COLLATE NOCASE, id
   `).all(userId, parentFolderId) as FolderRecord[];
+};
+
+export const countFoldersByUser = (userId: string): number => {
+  const result = db.prepare(`
+    SELECT COUNT(*) AS count
+    FROM folders
+    WHERE user_id = ?
+  `).get(userId) as { count: number };
+
+  return result.count;
+};
+
+export const renameFolder = (folderId: string, userId: string, name: string): void => {
+  db.prepare(`
+    UPDATE folders
+    SET name = ?
+    WHERE id = ? AND user_id = ?
+  `).run(name, folderId, userId);
+};
+
+export const deleteFolderTree = (folderId: string, userId: string): number => {
+  return db.prepare(`
+    ${FOLDER_TREE_QUERY}
+    DELETE FROM folders
+    WHERE user_id = @userId AND id IN (SELECT id FROM folder_tree)
+  `).run({ folderId, userId }).changes;
+};
+
+export const getFolderProperties = (folderId: string, userId: string): FolderPropertiesRecord | undefined => {
+  return db.prepare(`
+    ${FOLDER_TREE_QUERY}
+    SELECT
+      id,
+      name,
+      parent_folder_id AS parentFolderId,
+      created_at AS createdAt,
+      (SELECT COUNT(*) - 1 FROM folder_tree) AS subfolderCount
+    FROM folders
+    WHERE id = @folderId AND user_id = @userId
+  `).get({ folderId, userId }) as FolderPropertiesRecord | undefined;
 };

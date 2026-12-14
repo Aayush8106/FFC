@@ -1,46 +1,47 @@
 import { dashboardData } from '../../data/loggedIn/dashboardData.js';
+import { formatBytes } from '../../utils/formatBytes.js';
 import './css/Dashboard.css';
 
-function Dashboard() {
+function Dashboard({ storageUsed, storageLimit, totalFiles, imageCount, videoCount }) {
+  const storagePercentage = storageLimit > 0
+    ? Math.min((storageUsed / storageLimit) * 100, 100)
+    : 0;
+
+  const statistics = [
+    { title: 'Total Files', value: totalFiles },
+    { title: 'Images', value: imageCount },
+    { title: 'Videos', value: videoCount },
+  ];
+
   return (
     <main className="dashboard-page">
-
-      {/* Header */}
       <section className="dashboard-header">
         <h1>{dashboardData.hero.title}</h1>
         <p>{dashboardData.hero.description}</p>
       </section>
 
-      {/* Storage */}
       <section className="storage-card">
         <div className="storage-info">
           <h3>{dashboardData.storage.title}</h3>
-          <span>
-            {dashboardData.storage.used} / {dashboardData.storage.total}
-          </span>
+          <span>{formatBytes(storageUsed)} / {formatBytes(storageLimit)}</span>
         </div>
 
         <div className="storage-progress">
-          <div
-            className="storage-progress-fill"
-            style={{ width: `${dashboardData.storage.percentage}%` }}
-          ></div>
+          <div className="storage-progress-fill" style={{ width: `${storagePercentage}%` }} />
         </div>
 
-        <p>{dashboardData.storage.percentage}% used</p>
+        <p>{storagePercentage.toFixed(1)}% used</p>
       </section>
 
-      {/* Statistics */}
       <section className="dashboard-stats">
-        {dashboardData.statistics.map((stat) => (
-          <div className="stat-card" key={stat.id}>
-            <h3>{stat.title}</h3>
-            <h2>{stat.value}</h2>
+        {statistics.map(({ title, value }) => (
+          <div className="stat-card" key={title}>
+            <h3>{title}</h3>
+            <h2>{value}</h2>
           </div>
         ))}
       </section>
 
-      {/* Quick Actions */}
       <section className="dashboard-actions">
         <h2>Quick Actions</h2>
 
@@ -55,7 +56,6 @@ function Dashboard() {
         </div>
       </section>
 
-      {/* Recent Uploads */}
       <section className="recent-uploads">
         <div className="recent-uploads-header">
           <h2>{dashboardData.recentUploads.title}</h2>
@@ -76,7 +76,6 @@ function Dashboard() {
           ))}
         </div>
       </section>
-
     </main>
   );
 }

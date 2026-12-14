@@ -1,6 +1,7 @@
 import { mkdirSync , rmSync } from 'node:fs';
 import { join } from 'node:path';
 
+export const FOLDER_STORAGE_BYTES = 5 * 1024;
 const USERS_STORAGE_PATH = '/mnt/cdn/FFC/users';
 
 const sanitizeFolderName = (username: string): string => {
