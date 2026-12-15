@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, FolderPlus, Upload } from 'lucide-react';
 import { myMediaData } from '../../data/loggedIn/myMediaData.js';
 import ConfirmationModal from '../../template/ConfirmationModal.jsx';
@@ -6,6 +6,7 @@ import FolderNameModal from '../../template/FolderNameModal.jsx';
 import AddFolderModal from './AddFolderModal.jsx';
 import FolderTile from './FolderTile.jsx';
 import FolderPropertiesModal from "./FolderPropertiesModal.jsx";
+import { formatBytes } from '../../utils/formatBytes.js';
 import './css/MyMedia.css';
 
 const actionIcons = {
@@ -23,6 +24,9 @@ function MyMedia() {
   const [folderResult, setFolderResult] = useState(null);
   const [refreshCount, setRefreshCount] = useState(0);
   const [folderForProperties, setFolderForProperties] = useState(null);
+  const [selectedUpload, setSelectedUpload] = useState(null);
+  
+  const fileInputRef = useRef(null);
 
   const actions = myMediaData.actionsBySection[activeFilter] ?? [];
   const parentFolderId = folderPath.at(-1)?.id ?? null;
@@ -134,6 +138,19 @@ function MyMedia() {
     refreshFolders();
   }
 
+  function handleUploadConfirm() {
+    const { file, folderId } = selectedUpload;
+    const formData = new FormData();
+
+    formData.append('file', file);
+
+    if (folderId !== null) {
+      formData.append('folderId', folderId);
+    }
+
+    console.log(Array.from(formData.entries()));
+  }
+
   return (
     <main className="my-media-page">
       <section className="my-media-header d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -162,6 +179,32 @@ function MyMedia() {
           </div>
         )}
       </section>
+
+     <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => {
+        const input = event.currentTarget;
+        const file = input.files?.[0];
+
+        if (file) {
+          setSelectedUpload({ file, folderId: parentFolderId });
+        }
+
+        input.value = '';
+      }} />
+
+      {selectedUpload && (
+        <ConfirmationModal
+          message={
+            <>
+              Do you want to upload “{selectedUpload.file.name}”?
+              <span className="d-block mt-1 text-muted">
+                Size: {formatBytes(selectedUpload.file.size)}
+              </span>
+            </>
+          }
+          onConfirm={handleUploadConfirm}
+          onClose={() => setSelectedUpload(null)}
+        />
+      )}
 
       <section className="media-filters">
         {myMediaData.filters.map((filter) => (
@@ -207,7 +250,7 @@ function MyMedia() {
               const isAddFolder = action.id === 'add-folder';
 
               return (
-                <button key={action.id} type="button" className={`btn ${buttonStyle} d-inline-flex align-items-center gap-2`} disabled={isAddFolder && Boolean(folderLimitReached || nestingLimitReached)} onClick={isAddFolder ? () => setIsAddFolderOpen(true) : undefined}>
+                <button key={action.id} type="button" className={`btn ${buttonStyle} d-inline-flex align-items-center gap-2`} disabled={isAddFolder && Boolean(folderLimitReached || nestingLimitReached)} onClick={isAddFolder ? () => setIsAddFolderOpen(true) : () => fileInputRef.current?.click()}>
                   {Icon && <Icon size={18} aria-hidden="true" />}
                   {action.label}
                 </button>

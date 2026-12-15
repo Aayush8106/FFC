@@ -81,4 +81,15 @@ db.exec(`
     WHERE parent_folder_id IS NOT NULL;
 `);
 
+db.transaction(() => {
+  const columns = db.prepare('PRAGMA table_info(media)').all() as { name: string }[];
+
+  if (!columns.some((column) => column.name === 'folder_id')) {
+    db.exec(`
+      ALTER TABLE media
+      ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE CASCADE
+    `);
+  }
+}).immediate();
+
 export default db;

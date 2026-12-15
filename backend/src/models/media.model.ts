@@ -18,3 +18,31 @@ export const getMediaStats = (userId: string): MediaStats => {
     WHERE user_id = ?
   `).get(userId) as MediaStats;
 };
+
+type CreateImageInput = {
+  id: string;
+  userId: string;
+  folderId: string | null;
+  originalName: string;
+  storedName: string;
+  mimeType: string;
+  sizeBytes: number;
+};
+
+export const createImage = (image: CreateImageInput): void => {
+  db.prepare(`
+    INSERT INTO media (
+      id, user_id, folder_id, original_name,
+      stored_name, media_type, mime_type, size_bytes
+    )
+    VALUES (?, ?, ?, ?, ?, 'image', ?, ?)
+  `).run(
+    image.id,
+    image.userId,
+    image.folderId,
+    image.originalName,
+    image.storedName,
+    image.mimeType,
+    image.sizeBytes,
+  );
+};
