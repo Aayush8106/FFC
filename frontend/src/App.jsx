@@ -31,6 +31,7 @@ function App() {
   const [authModal, setAuthModal] = useState(null);
   const [pendingSignupData, setPendingSignupData] = useState(null);
   const [statsResult, setStatsResult] = useState(null);
+  const [mediaStatsVersion, setMediaStatsVersion] = useState(0);
 
   const userId = currentUser?.id;
   const mediaStats = statsResult && statsResult.userId === userId
@@ -102,7 +103,7 @@ function App() {
 
     loadMediaStats();
     return () => controller.abort();
-  }, [userId]);
+  }, [userId , mediaStatsVersion]);
 
   const handleLogout = async () => {
   const result = await logoutUser();
@@ -122,7 +123,7 @@ function App() {
     Features: <Features />,
     'API Docs': <API />,
     Dashboard: <Dashboard {...mediaStats} />,
-    'My Media': <MyMedia />,
+    'My Media': <MyMedia onMediaChanged={() => setMediaStatsVersion((version) => version + 1)} />,
   };
 
   if (isAuthLoading) {

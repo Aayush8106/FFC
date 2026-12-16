@@ -3,10 +3,11 @@ import { ChevronLeft, ChevronRight, FolderPlus, Upload } from 'lucide-react';
 import { myMediaData } from '../../data/loggedIn/myMediaData.js';
 import ConfirmationModal from '../../template/ConfirmationModal.jsx';
 import FolderNameModal from '../../template/FolderNameModal.jsx';
+import UploadProgress from '../../template/UploadProgress.jsx';
+import { formatBytes } from '../../utils/formatBytes.js';
 import AddFolderModal from './AddFolderModal.jsx';
 import FolderTile from './FolderTile.jsx';
-import FolderPropertiesModal from "./FolderPropertiesModal.jsx";
-import { formatBytes } from '../../utils/formatBytes.js';
+import FolderPropertiesModal from './FolderPropertiesModal.jsx';
 import './css/MyMedia.css';
 
 const actionIcons = {
@@ -14,18 +15,18 @@ const actionIcons = {
   'upload-media': Upload,
 };
 
-function MyMedia() {
+function MyMedia({onMediaChanged}) {
   const [activeFilter, setActiveFilter] = useState('Media');
   const [isAddFolderOpen, setIsAddFolderOpen] = useState(false);
   const [folderToRename, setFolderToRename] = useState(null);
   const [folderToDelete, setFolderToDelete] = useState(null);
+  const [folderForProperties, setFolderForProperties] = useState(null);
+  const [selectedUpload, setSelectedUpload] = useState(null);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [deleteWarning, setDeleteWarning] = useState('');
   const [folderPath, setFolderPath] = useState([]);
   const [folderResult, setFolderResult] = useState(null);
   const [refreshCount, setRefreshCount] = useState(0);
-  const [folderForProperties, setFolderForProperties] = useState(null);
-  const [selectedUpload, setSelectedUpload] = useState(null);
-  
   const fileInputRef = useRef(null);
 
   const actions = myMediaData.actionsBySection[activeFilter] ?? [];
@@ -33,46 +34,70 @@ function MyMedia() {
   const isRoot = parentFolderId === null;
   const requestKey = JSON.stringify([parentFolderId, refreshCount]);
   const currentResult = folderResult?.key === requestKey ? folderResult : null;
+  const folders = currentResult?.folders ?? [];
+  const images = currentResult?.images ?? [];
   const usage = currentResult?.usage;
   const folderLimitReached = usage && usage.count >= usage.limit;
   const nestingLimitReached = usage && usage.level >= usage.maxLevel;
 
   useEffect(() => {
     const controller = new AbortController();
-    const url = parentFolderId === null
+
+    const foldersUrl = parentFolderId === null
       ? '/api/folders'
       : `/api/folders?parentFolderId=${encodeURIComponent(parentFolderId)}`;
 
-    async function loadFolders() {
-      try {
-        const response = await fetch(url, { signal: controller.signal });
-        const data = await response.json();
+    const imagesUrl = parentFolderId === null
+      ? '/api/media'
+      : `/api/media?folderId=${encodeURIComponent(parentFolderId)}`;
 
-        if (!response.ok) {
-          throw new Error(data.message || 'Could not load folders.');
+    async function loadFolderContents() {
+      try {
+        const [foldersResponse, imagesResponse] = await Promise.all([
+          fetch(foldersUrl, { signal: controller.signal }),
+          fetch(imagesUrl, { signal: controller.signal }),
+        ]);
+
+        const [folderData, imageData] = await Promise.all([
+          foldersResponse.json(),
+          imagesResponse.json(),
+        ]);
+
+        if (!foldersResponse.ok) {
+          throw new Error(folderData.message || 'Could not load folders.');
+        }
+
+        if (!imagesResponse.ok) {
+          throw new Error(imageData.message || 'Could not load images.');
         }
 
         if (!controller.signal.aborted) {
           setFolderResult({
             key: requestKey,
-            folders: data.folders,
+            folders: folderData.folders,
+            images: imageData.images,
             error: '',
             usage: {
-              count: data.folderCount,
-              limit: data.folderLimit,
-              level: data.currentLevel,
-              maxLevel: data.maxLevel,
+              count: folderData.folderCount,
+              limit: folderData.folderLimit,
+              level: folderData.currentLevel,
+              maxLevel: folderData.maxLevel,
             },
           });
         }
       } catch (error) {
         if (!controller.signal.aborted) {
-          setFolderResult({ key: requestKey, folders: [], error: error.message });
+          setFolderResult({
+            key: requestKey,
+            folders: [],
+            images: [],
+            error: error.message,
+          });
         }
       }
     }
 
-    loadFolders();
+    loadFolderContents();
     return () => controller.abort();
   }, [parentFolderId, requestKey]);
 
@@ -136,9 +161,21 @@ function MyMedia() {
 
     setDeleteWarning(data.warning ?? '');
     refreshFolders();
+    onMediaChanged?.();
   }
 
-  function handleUploadConfirm() {
+  function handleFileSelection(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+
+    if (file) {
+      setSelectedUpload({ file, folderId: parentFolderId });
+    }
+
+    input.value = '';
+  }
+
+  async function handleUploadConfirm() {
     const { file, folderId } = selectedUpload;
     const formData = new FormData();
 
@@ -148,7 +185,56 @@ function MyMedia() {
       formData.append('folderId', folderId);
     }
 
-    console.log(Array.from(formData.entries()));
+    setUploadProgress({ uploadedBytes: 0, isSaving: false });
+
+    try {
+      await new Promise((resolve, reject) => {
+        const request = new XMLHttpRequest();
+
+        request.upload.addEventListener('progress', (event) => {
+          if (!event.lengthComputable || event.total === 0) return;
+
+          const progress = Math.min(event.loaded / event.total, 1);
+
+          setUploadProgress({
+            uploadedBytes: Math.floor(file.size * progress),
+            isSaving: false,
+          });
+        });
+
+        request.upload.addEventListener('load', () => {
+          setUploadProgress({ uploadedBytes: file.size, isSaving: true });
+        });
+
+        request.addEventListener('load', () => {
+          const data = request.response;
+
+          if (request.status >= 200 && request.status < 300 && data?.success) {
+            resolve();
+            return;
+          }
+
+          reject(new Error(data?.message || 'Could not upload image.'));
+        });
+
+        request.addEventListener('error', () => {
+          reject(new Error('Network error. Try uploading again.'));
+        });
+
+        request.addEventListener('abort', () => {
+          reject(new Error('Upload interrupted.'));
+        });
+
+        request.open('POST', '/api/media/upload');
+        request.responseType = 'json';
+        request.send(formData);
+      });
+
+      refreshFolders();
+      onMediaChanged?.();
+    } finally {
+      setUploadProgress(null);
+    }
   }
 
   return (
@@ -180,16 +266,7 @@ function MyMedia() {
         )}
       </section>
 
-     <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => {
-        const input = event.currentTarget;
-        const file = input.files?.[0];
-
-        if (file) {
-          setSelectedUpload({ file, folderId: parentFolderId });
-        }
-
-        input.value = '';
-      }} />
+      <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={handleFileSelection} />
 
       {selectedUpload && (
         <ConfirmationModal
@@ -201,6 +278,9 @@ function MyMedia() {
               </span>
             </>
           }
+          progress={uploadProgress && (
+            <UploadProgress uploadedBytes={uploadProgress.uploadedBytes} totalBytes={selectedUpload.file.size} isSaving={uploadProgress.isSaving} />
+          )}
           onConfirm={handleUploadConfirm}
           onClose={() => setSelectedUpload(null)}
         />
@@ -214,81 +294,109 @@ function MyMedia() {
         ))}
       </section>
 
-      <section className="media-panel">
-        <div className="media-toolbar">
-          {isRoot ? (
-            <h2 className="media-panel-title">Folders</h2>
-          ) : (
-            <nav aria-label="Current folder" className="folder-path">
-              <button type="button" className="folder-back" aria-label="Go up one folder" onClick={() => setFolderPath((path) => path.slice(0, -1))}>
-                <ChevronLeft size={20} aria-hidden="true" />
-              </button>
-
-              <button type="button" className="folder-path-link" onClick={() => setFolderPath([])}>
-                Media
-              </button>
-
-              {folderPath.map((folder, index) => (
-                <span key={folder.id} className="folder-path-item">
-                  <ChevronRight size={14} aria-hidden="true" />
-                  {index === folderPath.length - 1 ? (
-                    <span aria-current="location">{folder.name}</span>
-                  ) : (
-                    <button type="button" className="folder-path-link" onClick={() => setFolderPath((path) => path.slice(0, index + 1))}>
-                      {folder.name}
-                    </button>
-                  )}
-                </span>
-              ))}
-            </nav>
-          )}
-
-          <div className="media-toolbar-actions d-flex flex-wrap gap-2">
-            {actions.map((action) => {
-              const Icon = actionIcons[action.id];
-              const buttonStyle = action.id === 'upload-media' ? 'btn-danger' : 'btn-outline-danger';
-              const isAddFolder = action.id === 'add-folder';
-
-              return (
-                <button key={action.id} type="button" className={`btn ${buttonStyle} d-inline-flex align-items-center gap-2`} disabled={isAddFolder && Boolean(folderLimitReached || nestingLimitReached)} onClick={isAddFolder ? () => setIsAddFolderOpen(true) : () => fileInputRef.current?.click()}>
-                  {Icon && <Icon size={18} aria-hidden="true" />}
-                  {action.label}
+      <div className="d-grid gap-3">
+        <section className="media-panel media-browser-toolbar" aria-label="Media controls">
+          <div className="media-toolbar">
+            {!isRoot && (
+              <nav aria-label="Current folder" className="folder-path">
+                <button type="button" className="folder-back" aria-label="Go up one folder" onClick={() => setFolderPath((path) => path.slice(0, -1))}>
+                  <ChevronLeft size={20} aria-hidden="true" />
                 </button>
-              );
-            })}
+
+                <button type="button" className="folder-path-link" onClick={() => setFolderPath([])}>
+                  Media
+                </button>
+
+                {folderPath.map((folder, index) => (
+                  <span key={folder.id} className="folder-path-item">
+                    <ChevronRight size={14} aria-hidden="true" />
+                    {index === folderPath.length - 1 ? (
+                      <span aria-current="location">{folder.name}</span>
+                    ) : (
+                      <button type="button" className="folder-path-link" onClick={() => setFolderPath((path) => path.slice(0, index + 1))}>
+                        {folder.name}
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </nav>
+            )}
+
+            <div className="media-toolbar-actions d-flex flex-wrap gap-2">
+              {actions.map((action) => {
+                const Icon = actionIcons[action.id];
+                const isAddFolder = action.id === 'add-folder';
+                const buttonStyle = isAddFolder ? 'btn-outline-danger' : 'btn-danger';
+
+                return (
+                  <button key={action.id} type="button" className={`btn ${buttonStyle} d-inline-flex align-items-center gap-2`} disabled={isAddFolder && Boolean(folderLimitReached || nestingLimitReached)} onClick={isAddFolder ? () => setIsAddFolderOpen(true) : () => fileInputRef.current?.click()}>
+                    {Icon && <Icon size={18} aria-hidden="true" />}
+                    {action.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
 
-        {deleteWarning && (
-          <p className="small text-danger px-3 pt-2 mb-0" role="alert">
-            {deleteWarning}
-          </p>
-        )}
-
-        {folderLimitReached && !nestingLimitReached && (
-          <p className="small text-muted px-3 pt-2 mb-0" role="status">
-            Folder limit reached
-          </p>
-        )}
-
-        <div className={`media-grid${currentResult?.folders.length > 0 ? ' media-grid--scroll' : ''}`}>
-          {!currentResult && <p className="media-empty" role="status">Loading folders…</p>}
-
-          {currentResult?.error && (
-            <p className="media-empty text-danger" role="alert">{currentResult.error}</p>
+          {deleteWarning && (
+            <p className="small text-danger px-3 pb-3 mb-0" role="alert">{deleteWarning}</p>
           )}
 
-          {currentResult && !currentResult.error && currentResult.folders.length === 0 && (
-            <p className="media-empty">
-              {nestingLimitReached ? 'Maximum nesting reached' : 'No files or folders yet.'}
+          {(nestingLimitReached || folderLimitReached) && (
+            <p className="small text-muted px-3 pb-3 mb-0" role="status">
+              {nestingLimitReached ? 'Maximum nesting reached' : 'Folder limit reached'}
             </p>
           )}
+        </section>
 
-          {currentResult?.folders.map((folder) => (
-            <FolderTile key={folder.id} folder={folder} onOpen={openFolder} onAction={handleFolderAction} />
-          ))}
-        </div>
-      </section>
+        {!currentResult && <p className="media-empty" role="status">Loading contents…</p>}
+
+        {currentResult?.error && (
+          <p className="media-empty text-danger" role="alert">{currentResult.error}</p>
+        )}
+
+        {currentResult && !currentResult.error && (
+          <>
+            {!nestingLimitReached && (
+              <section className="media-panel" aria-labelledby="media-folders-heading">
+                <h2 id="media-folders-heading" className="media-content-heading">Folders</h2>
+
+                {folders.length === 0 ? (
+                  <p className="media-empty">No folders yet.</p>
+                ) : (
+                  <div className="media-grid media-grid--scroll">
+                    {folders.map((folder) => (
+                      <FolderTile key={folder.id} folder={folder} onOpen={openFolder} onAction={handleFolderAction} />
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            <section className="media-panel" aria-labelledby="media-files-heading">
+              <h2 id="media-files-heading" className="media-content-heading">Files</h2>
+
+              {images.length === 0 ? (
+                <p className="media-empty">No images yet.</p>
+              ) : (
+                <div className="media-grid media-grid--scroll media-files-grid">
+                  {images.map((image) => (
+                    <article key={image.id} className="media-file-card border rounded-3 bg-white">
+                      <div className="media-file-preview">
+                        <img src={image.url} alt={image.name} loading="lazy" />
+                      </div>
+
+                      <div className="media-file-info border-top">
+                        <span className="text-truncate" title={image.name}>{image.name}</span>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </div>
 
       {isAddFolderOpen && (
         <AddFolderModal parentFolderId={parentFolderId} onClose={closeAddFolder} onCreated={refreshFolders} />

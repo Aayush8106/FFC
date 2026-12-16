@@ -16,6 +16,7 @@ type FolderRecord = {
 type FolderPropertiesRecord = FolderRecord & {
   createdAt: number;
   subfolderCount: number;
+  mediaBytes: number;
 };
 
 const FOLDER_TREE_QUERY = `
@@ -91,8 +92,32 @@ export const getFolderProperties = (folderId: string, userId: string): FolderPro
       name,
       parent_folder_id AS parentFolderId,
       created_at AS createdAt,
-      (SELECT COUNT(*) - 1 FROM folder_tree) AS subfolderCount
+      (SELECT COUNT(*) - 1 FROM folder_tree) AS subfolderCount,
+      (
+        SELECT COALESCE(SUM(size_bytes), 0)
+        FROM media
+        WHERE user_id = @userId
+          AND folder_id IN (SELECT id FROM folder_tree)
+      ) AS mediaBytes
     FROM folders
     WHERE id = @folderId AND user_id = @userId
   `).get({ folderId, userId }) as FolderPropertiesRecord | undefined;
+};
+
+export const getParentNames = (parentFolderId: string | null, userId: string): string[] | null => {
+  const parentNames: string[] = [];
+  let currentParentId = parentFolderId;
+
+  while (currentParentId !== null) {
+    const parent = findFolderById(currentParentId, userId);
+
+    if (!parent) {
+      return null;
+    }
+
+    parentNames.unshift(parent.name);
+    currentParentId = parent.parentFolderId;
+  }
+
+  return parentNames;
 };

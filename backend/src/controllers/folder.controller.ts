@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, mkdtempSync , renameSync , rmSync , rmdirSync } from 'node:fs';
 import { join , dirname } from 'node:path';
 import db from '../config/database.js';
-import { countFoldersByUser, createFolder, deleteFolderTree, findFolderById, getFolderProperties, listFolders, renameFolder } from '../models/folder.model.js';
+import { countFoldersByUser, createFolder, deleteFolderTree, findFolderById, getFolderProperties, getParentNames, listFolders, renameFolder } from '../models/folder.model.js';
 import { findUserById } from '../models/user.model.js';
 import { FOLDER_STORAGE_BYTES, getUserMediaPath } from '../services/storage.service.js';
 
@@ -27,24 +27,6 @@ const validateFolderName = (name: unknown): string | null => {
   }
 
   return folderName;
-};
-
-const getParentNames = (parentFolderId: string | null, userId: string): string[] | null => {
-  const parentNames: string[] = [];
-  let currentParentId = parentFolderId;
-
-  while (currentParentId !== null) {
-    const parent = findFolderById(currentParentId, userId);
-
-    if (!parent) {
-      return null;
-    }
-
-    parentNames.unshift(parent.name);
-    currentParentId = parent.parentFolderId;
-  }
-
-  return parentNames;
 };
 
 export const createFolderController = (req: Request, res: Response) => {
@@ -330,7 +312,7 @@ export const getFolderPropertiesController = (req: Request, res: Response) => {
       location: ['Media', ...parentNames, folder.name],
       createdAt: folder.createdAt,
       subfolderCount: folder.subfolderCount,
-      storageUsed: (folder.subfolderCount + 1) * FOLDER_STORAGE_BYTES,
+      storageUsed: folder.mediaBytes + (folder.subfolderCount + 1) * FOLDER_STORAGE_BYTES,
     };
   })();
 

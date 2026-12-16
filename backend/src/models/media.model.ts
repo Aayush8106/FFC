@@ -46,3 +46,39 @@ export const createImage = (image: CreateImageInput): void => {
     image.sizeBytes,
   );
 };
+
+type StoredImage = {
+  id: string;
+  userId: string;
+  folderId: string | null;
+  storedName: string;
+  mimeType: string;
+};
+
+export const findImageById = (imageId: string): StoredImage | undefined => {
+  return db.prepare(`
+    SELECT
+      id,
+      user_id AS userId,
+      folder_id AS folderId,
+      stored_name AS storedName,
+      mime_type AS mimeType
+    FROM media
+    WHERE id = ? AND media_type = 'image'
+  `).get(imageId) as StoredImage | undefined;
+};
+
+type ListedImage = {
+  id: string;
+  name: string;
+  sizeBytes: number;
+};
+
+export const listImages = (userId: string, folderId: string | null): ListedImage[] => {
+  return db.prepare(`
+    SELECT id, original_name AS name, size_bytes AS sizeBytes
+    FROM media
+    WHERE user_id = ? AND folder_id IS ? AND media_type = 'image'
+    ORDER BY original_name COLLATE NOCASE, id
+  `).all(userId, folderId) as ListedImage[];
+};
