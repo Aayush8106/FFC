@@ -522,3 +522,26 @@
     );
   }
 }
+
+.media-file-preview {
+  padding: 0;
+}
+
+.media-file-preview img {
+  object-fit: cover;
+  object-position: center;
+}
+
+@media (min-width: 993px) {
+  .media-grid.media-files-grid {
+    --media-row-height: 300px;
+  }
+
+  .media-file-preview {
+    padding: 8px;
+  }
+
+  .media-file-preview img {
+    object-fit: contain;
+  }
+}

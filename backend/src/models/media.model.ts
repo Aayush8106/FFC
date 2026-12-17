@@ -82,3 +82,26 @@ export const listImages = (userId: string, folderId: string | null): ListedImage
     ORDER BY original_name COLLATE NOCASE, id
   `).all(userId, folderId) as ListedImage[];
 };
+
+export const imageNameExists = (userId: string, folderId: string | null, name: string, imageId: string): boolean => {
+  const match = db.prepare(`
+    SELECT 1
+    FROM media
+    WHERE user_id = ?
+      AND folder_id IS ?
+      AND media_type = 'image'
+      AND original_name = ? COLLATE NOCASE
+      AND id <> ?
+    LIMIT 1
+  `).get(userId, folderId, name, imageId);
+
+  return Boolean(match);
+};
+
+export const renameImage = (imageId: string, userId: string, name: string): void => {
+  db.prepare(`
+    UPDATE media
+    SET original_name = ?
+    WHERE id = ? AND user_id = ? AND media_type = 'image'
+  `).run(name, imageId, userId);
+};

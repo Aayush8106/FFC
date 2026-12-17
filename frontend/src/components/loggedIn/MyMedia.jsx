@@ -8,6 +8,7 @@ import { formatBytes } from '../../utils/formatBytes.js';
 import AddFolderModal from './AddFolderModal.jsx';
 import FolderTile from './FolderTile.jsx';
 import FolderPropertiesModal from './FolderPropertiesModal.jsx';
+import ImageTile from './ImageTile.jsx';
 import './css/MyMedia.css';
 
 const actionIcons = {
@@ -27,6 +28,7 @@ function MyMedia({onMediaChanged}) {
   const [folderPath, setFolderPath] = useState([]);
   const [folderResult, setFolderResult] = useState(null);
   const [refreshCount, setRefreshCount] = useState(0);
+  const [imageToRename, setImageToRename] = useState(null);
   const fileInputRef = useRef(null);
 
   const actions = myMediaData.actionsBySection[activeFilter] ?? [];
@@ -143,6 +145,28 @@ function MyMedia({onMediaChanged}) {
 
     if (!response.ok || !data?.folder) {
       throw new Error(data?.message || 'Could not rename folder.');
+    }
+
+    refreshFolders();
+  }
+
+  function handleImageAction(action, image) {
+  if (action === 'rename') {
+    setImageToRename(image);
+  }
+}
+
+  async function handleRenameImage(name) {
+    const response = await fetch(`/api/media/${encodeURIComponent(imageToRename.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok || !data?.success) {
+      throw new Error(data?.message || 'Could not rename image.');
     }
 
     refreshFolders();
@@ -381,15 +405,7 @@ function MyMedia({onMediaChanged}) {
               ) : (
                 <div className="media-grid media-grid--scroll media-files-grid">
                   {images.map((image) => (
-                    <article key={image.id} className="media-file-card border rounded-3 bg-white">
-                      <div className="media-file-preview">
-                        <img src={image.url} alt={image.name} loading="lazy" />
-                      </div>
-
-                      <div className="media-file-info border-top">
-                        <span className="text-truncate" title={image.name}>{image.name}</span>
-                      </div>
-                    </article>
+                    <ImageTile key={image.id} image={image} onAction={handleImageAction} />
                   ))}
                 </div>
               )}
@@ -412,6 +428,10 @@ function MyMedia({onMediaChanged}) {
 
       {folderForProperties && (
         <FolderPropertiesModal key={folderForProperties.id} folderId={folderForProperties.id} onClose={() => setFolderForProperties(null)} />
+      )}
+
+      {imageToRename && (
+        <FolderNameModal title="Rename Image" submitLabel="Rename" pendingLabel="Renaming…" initialName={imageToRename.name.replace(/\.[^.]+$/, '')} onSubmit={handleRenameImage} onClose={() => setImageToRename(null)} />
       )}
     </main>
   );

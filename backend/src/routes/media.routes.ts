@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.middleware.js';
 import { getMediaStats , listImages } from '../models/media.model.js';
 import { countFoldersByUser , findFolderById } from '../models/folder.model.js';
-import { uploadImageController } from '../controllers/media.controller.js';
+import { uploadImageController , renameImageController } from '../controllers/media.controller.js';
 import { receiveMediaUpload } from '../middleware/mediaUpload.middleware.js';
 
 const router = Router();
@@ -19,6 +19,7 @@ router.get('/stats', requireAuth, (_req, res) => {
 });
 
 router.post('/upload', requireAuth, receiveMediaUpload, uploadImageController);
+router.patch('/:imageId', requireAuth, renameImageController);
 router.get('/', requireAuth, (req, res) => {
   const userId = res.locals.userId;
   const folderId = req.query.folderId ?? null;
