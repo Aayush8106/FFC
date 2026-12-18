@@ -10,6 +10,8 @@ export const getMediaQuota = (userId: string) => {
   const storageUsed = stats.storageUsed + folderCount * FOLDER_STORAGE_BYTES;
 
   return {
+    ...stats,
+    totalFolders: folderCount,
     storageUsed,
     storageLimit: STORAGE_LIMIT_BYTES,
     remainingBytes: Math.max(0, STORAGE_LIMIT_BYTES - storageUsed),

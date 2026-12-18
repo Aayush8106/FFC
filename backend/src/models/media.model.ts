@@ -105,3 +105,26 @@ export const renameImage = (imageId: string, userId: string, name: string): void
     WHERE id = ? AND user_id = ? AND media_type = 'image'
   `).run(name, imageId, userId);
 };
+
+type OwnedImage = StoredImage & {
+  name: string;
+  sizeBytes: number;
+  createdAt: number;
+};
+
+export const findOwnedImage = (imageId: string, userId: string): OwnedImage | undefined => {
+  return db.prepare(`
+    SELECT id, user_id AS userId, folder_id AS folderId, stored_name AS storedName,
+           original_name AS name, mime_type AS mimeType, size_bytes AS sizeBytes,
+           created_at AS createdAt
+    FROM media
+    WHERE id = ? AND user_id = ? AND media_type = 'image'
+  `).get(imageId, userId) as OwnedImage | undefined;
+};
+
+export const deleteImage = (imageId: string, userId: string): number => {
+  return db.prepare(`
+    DELETE FROM media
+    WHERE id = ? AND user_id = ? AND media_type = 'image'
+  `).run(imageId, userId).changes;
+};

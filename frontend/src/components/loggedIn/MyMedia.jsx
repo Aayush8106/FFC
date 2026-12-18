@@ -9,6 +9,8 @@ import AddFolderModal from './AddFolderModal.jsx';
 import FolderTile from './FolderTile.jsx';
 import FolderPropertiesModal from './FolderPropertiesModal.jsx';
 import ImageTile from './ImageTile.jsx';
+import ImagePropertiesModal from './ImagePropertiesModal.jsx';
+import ShareImageModal from './ShareImageModal.jsx';
 import './css/MyMedia.css';
 
 const actionIcons = {
@@ -16,7 +18,7 @@ const actionIcons = {
   'upload-media': Upload,
 };
 
-function MyMedia({onMediaChanged}) {
+function MyMedia({ onMediaChanged }) {
   const [activeFilter, setActiveFilter] = useState('Media');
   const [isAddFolderOpen, setIsAddFolderOpen] = useState(false);
   const [folderToRename, setFolderToRename] = useState(null);
@@ -28,7 +30,8 @@ function MyMedia({onMediaChanged}) {
   const [folderPath, setFolderPath] = useState([]);
   const [folderResult, setFolderResult] = useState(null);
   const [refreshCount, setRefreshCount] = useState(0);
-  const [imageToRename, setImageToRename] = useState(null);
+  const [imageAction, setImageAction] = useState(null);
+  const selectedImage = imageAction?.image;
   const fileInputRef = useRef(null);
 
   const actions = myMediaData.actionsBySection[activeFilter] ?? [];
@@ -118,6 +121,11 @@ function MyMedia({onMediaChanged}) {
     setRefreshCount((count) => count + 1);
   }
 
+  function refreshMediaAndStats() {
+    refreshFolders();
+    onMediaChanged?.();
+  }
+
   function handleFolderAction(action, folder) {
     if (action === 'rename') {
       setFolderToRename(folder);
@@ -151,13 +159,15 @@ function MyMedia({onMediaChanged}) {
   }
 
   function handleImageAction(action, image) {
-  if (action === 'rename') {
-    setImageToRename(image);
+    setImageAction({ action, image });
   }
-}
+
+  function closeImageAction() {
+    setImageAction(null);
+  }
 
   async function handleRenameImage(name) {
-    const response = await fetch(`/api/media/${encodeURIComponent(imageToRename.id)}`, {
+    const response = await fetch(`/api/media/${encodeURIComponent(selectedImage.id)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name }),
@@ -172,6 +182,21 @@ function MyMedia({onMediaChanged}) {
     refreshFolders();
   }
 
+  async function handleDeleteImage() {
+    const response = await fetch(`/api/media/${encodeURIComponent(selectedImage.id)}`, {
+      method: 'DELETE',
+    });
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok || !data?.success) {
+      throw new Error(data?.message || 'Could not delete image.');
+    }
+
+    setDeleteWarning(data.warning ?? '');
+    refreshMediaAndStats();
+  }
+
   async function handleDeleteFolder() {
     const response = await fetch(`/api/folders/${encodeURIComponent(folderToDelete.id)}`, {
       method: 'DELETE',
@@ -184,8 +209,7 @@ function MyMedia({onMediaChanged}) {
     }
 
     setDeleteWarning(data.warning ?? '');
-    refreshFolders();
-    onMediaChanged?.();
+    refreshMediaAndStats();
   }
 
   function handleFileSelection(event) {
@@ -254,8 +278,7 @@ function MyMedia({onMediaChanged}) {
         request.send(formData);
       });
 
-      refreshFolders();
-      onMediaChanged?.();
+      refreshMediaAndStats();
     } finally {
       setUploadProgress(null);
     }
@@ -415,7 +438,7 @@ function MyMedia({onMediaChanged}) {
       </div>
 
       {isAddFolderOpen && (
-        <AddFolderModal parentFolderId={parentFolderId} onClose={closeAddFolder} onCreated={refreshFolders} />
+        <AddFolderModal parentFolderId={parentFolderId} onClose={closeAddFolder} onCreated={refreshMediaAndStats} />
       )}
 
       {folderToRename && (
@@ -430,8 +453,30 @@ function MyMedia({onMediaChanged}) {
         <FolderPropertiesModal key={folderForProperties.id} folderId={folderForProperties.id} onClose={() => setFolderForProperties(null)} />
       )}
 
-      {imageToRename && (
-        <FolderNameModal title="Rename Image" submitLabel="Rename" pendingLabel="Renaming…" initialName={imageToRename.name.replace(/\.[^.]+$/, '')} onSubmit={handleRenameImage} onClose={() => setImageToRename(null)} />
+      {imageAction?.action === 'rename' && (
+        <FolderNameModal title="Rename Image" submitLabel="Rename" pendingLabel="Renaming…" initialName={selectedImage.name.replace(/\.[^.]+$/, '')} onSubmit={handleRenameImage} onClose={closeImageAction} />
+      )}
+
+      {imageAction?.action === 'delete' && (
+        <ConfirmationModal
+          message={
+            <>
+              <img src={selectedImage.url} alt="" width="72" height="72" className="d-block object-fit-cover border rounded mb-3" />
+              <span style={{ overflowWrap: 'anywhere' }}>Do you want to delete “{selectedImage.name}”?</span>
+              <span className="d-block mt-2 small text-muted">This permanently deletes the image and stops its public link from working.</span>
+            </>
+          }
+          onConfirm={handleDeleteImage}
+          onClose={closeImageAction}
+        />
+      )}
+
+      {imageAction?.action === 'share' && (
+        <ShareImageModal key={selectedImage.id} image={selectedImage} onClose={closeImageAction} />
+      )}
+
+      {imageAction?.action === 'properties' && (
+        <ImagePropertiesModal key={selectedImage.id} image={selectedImage} onClose={closeImageAction} />
       )}
     </main>
   );

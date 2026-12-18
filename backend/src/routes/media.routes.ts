@@ -1,25 +1,22 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.middleware.js';
-import { getMediaStats , listImages } from '../models/media.model.js';
-import { countFoldersByUser , findFolderById } from '../models/folder.model.js';
-import { uploadImageController , renameImageController } from '../controllers/media.controller.js';
+import { listImages } from '../models/media.model.js';
+import { findFolderById } from '../models/folder.model.js';
+import { getMediaQuota } from '../services/mediaQuota.service.js';
+import { deleteImageController, getImagePropertiesController, renameImageController, uploadImageController } from '../controllers/media.controller.js';
 import { receiveMediaUpload } from '../middleware/mediaUpload.middleware.js';
 
 const router = Router();
-const STORAGE_LIMIT = 1024 * 1024 * 1024;
 
 router.get('/stats', requireAuth, (_req, res) => {
-  const stats = getMediaStats(res.locals.userId);
-
-  return res.json({
-        ...stats,
-        totalFolders: countFoldersByUser(res.locals.userId),
-        storageLimit: STORAGE_LIMIT,
-    });
+  return res.set('Cache-Control', 'no-store').json(getMediaQuota(res.locals.userId));
 });
 
 router.post('/upload', requireAuth, receiveMediaUpload, uploadImageController);
 router.patch('/:imageId', requireAuth, renameImageController);
+router.delete('/:imageId', requireAuth, deleteImageController);
+router.get('/:imageId/properties', requireAuth, getImagePropertiesController);
+
 router.get('/', requireAuth, (req, res) => {
   const userId = res.locals.userId;
   const folderId = req.query.folderId ?? null;
@@ -37,7 +34,7 @@ router.get('/', requireAuth, (req, res) => {
     url: `/media/${image.id}`,
   }));
 
-  return res.json({ images });
+  return res.set('Cache-Control', 'no-store').json({ images });
 });
 
 export default router;
